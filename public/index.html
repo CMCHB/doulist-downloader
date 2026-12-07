@@ -1,0 +1,135 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>豆列下载器</title>
+<style>
+:root{--bg:#f6f5f2;--fg:#1f2328;--muted:#6b7280;--card:#fff;--line:#e3e2de;--accent:#2f6f4f;--accent-fg:#fff;--bad:#b91c1c;--ok:#15803d}
+@media (prefers-color-scheme:dark){:root{--bg:#15171b;--fg:#e7e7e7;--muted:#9aa0a6;--card:#1e2127;--line:#30343b;--accent:#5fb98a;--accent-fg:#0d1a13;--bad:#f87171;--ok:#4ade80}}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--fg);font:14px/1.6 system-ui,"Microsoft YaHei",sans-serif}
+.wrap{max-width:1000px;margin:0 auto;padding:24px 16px 40px}
+h1{font-size:22px;margin:0}
+.lead{color:var(--muted);margin:2px 0 18px}
+.panel{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:18px;margin-bottom:16px}
+.grid{display:grid;grid-template-columns:120px 1fr;gap:12px 14px;align-items:center}
+@media (max-width:640px){.grid{grid-template-columns:1fr}}
+label{color:var(--muted)}
+input[type=text],select{width:100%;padding:8px 10px;border:1px solid var(--line);border-radius:8px;background:var(--bg);color:var(--fg);font:inherit}
+.row{display:flex;gap:8px}.row input{flex:1}
+button{white-space:nowrap;padding:8px 16px;border-radius:8px;border:1px solid var(--line);background:var(--card);color:var(--fg);font:inherit;cursor:pointer}
+button.primary{background:var(--accent);border-color:var(--accent);color:var(--accent-fg);font-weight:600}
+button:disabled{opacity:.5;cursor:not-allowed}
+.actions{display:flex;gap:10px;margin-top:16px;flex-wrap:wrap}
+.hint{color:var(--muted);font-size:12px}
+.bar{height:10px;background:var(--bg);border:1px solid var(--line);border-radius:99px;overflow:hidden;margin:8px 0}
+.bar>div{height:100%;width:0;background:var(--accent);transition:width .3s}
+.status{display:flex;justify-content:space-between;gap:10px;flex-wrap:wrap}
+#log{height:260px;overflow:auto;background:var(--bg);border:1px solid var(--line);border-radius:8px;padding:8px 10px;font:12px/1.5 Consolas,"Microsoft YaHei",monospace;white-space:pre-wrap;word-break:break-all}
+#report{width:100%;height:760px;border:1px solid var(--line);border-radius:8px;background:var(--card)}
+.err{color:var(--bad)}
+.chk{display:flex;align-items:center;gap:6px}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <h1>豆列下载器</h1>
+  <p class="lead">输入豆瓣豆列网址，自动在 Z-Library 检索并下载其中的图书，结束后生成统计报告。</p>
+
+  <div class="panel">
+    <div class="grid">
+      <label for="url">豆列网址</label>
+      <input id="url" type="text" placeholder="https://www.douban.com/doulist/24588/">
+      <label for="site">下载站点</label>
+      <input id="site" type="text" value="https://z-lib.sk">
+      <label for="browser">使用浏览器</label>
+      <div class="row"><select id="browser"><option value="auto">自动检测</option></select><button id="login" type="button">打开浏览器登录</button></div>
+      <label for="browserPath" id="browserPathLabel" hidden>浏览器路径</label>
+      <input id="browserPath" type="text" placeholder="例如 C:\Program Files\Google\Chrome\Application\chrome.exe" hidden>
+      <label for="format">图书格式</label>
+      <select id="format">
+        <option value="pdf" selected>PDF</option>
+        <option value="epub">EPUB</option>
+        <option value="mobi">MOBI</option>
+        <option value="azw3">AZW3</option>
+        <option value="djvu">DJVU</option>
+        <option value="fb2">FB2</option>
+        <option value="txt">TXT</option>
+        <option value="any">不限格式</option>
+      </select>
+      <label for="outDir">下载路径</label>
+      <div class="row"><input id="outDir" type="text"><button id="browse" type="button">浏览…</button></div>
+      <label for="concurrency">同时下载</label>
+      <select id="concurrency"><option value="1">1 个</option><option value="2">2 个</option><option value="3" selected>3 个</option><option value="4">4 个</option></select>
+      <label>多卷书</label>
+      <span class="chk"><input id="wholeSet" type="checkbox" checked><label for="wholeSet" style="color:inherit">整套下载（上中下、全 N 卷等）</label></span>
+    </div>
+    <div class="actions">
+      <button id="start" class="primary">开始下载</button>
+      <button id="stop" disabled>停止</button>
+      <button id="open" disabled>打开下载文件夹</button>
+    </div>
+    <p class="hint">会自动在下载路径下新建一个以豆列名命名的文件夹。检索和获取下载链接需要用浏览器完成：选 Tabbit 时直接使用 Tabbit 里已有的登录；选 Chrome、Edge 等时，工具会打开一个独立配置的浏览器窗口，第一次请点“打开浏览器登录”并在该窗口中登录下载站点，以后会一直记住。已下载过的文件会自动跳过，中途停止后可再次开始继续下载。</p>
+  </div>
+
+  <div class="panel">
+    <div class="status"><b id="phase">尚未开始</b><span id="count"></span></div>
+    <div class="bar"><div id="fill"></div></div>
+    <div id="log"></div>
+  </div>
+
+  <div class="panel" id="reportPanel" hidden>
+    <div class="status"><b>下载统计报告</b><span class="hint">报告也已保存为豆列文件夹中的“下载报告.html”和“下载报告.csv”</span></div>
+    <iframe id="report" title="下载统计报告"></iframe>
+  </div>
+</div>
+<script>
+const $ = id => document.getElementById(id);
+const FIELDS = ['url', 'site', 'browser', 'browserPath', 'format', 'outDir', 'concurrency'];
+function togglePath() { const c = $('browser').value === 'custom'; $('browserPath').hidden = !c; $('browserPathLabel').hidden = !c; }
+function save() { try { const o = {}; FIELDS.forEach(f => o[f] = $(f).value); o.wholeSet = $('wholeSet').checked; localStorage.setItem('doulist-dl', JSON.stringify(o)); } catch {} }
+function load() { try { const o = JSON.parse(localStorage.getItem('doulist-dl') || '{}'); FIELDS.forEach(f => { if (o[f]) $(f).value = o[f]; }); if (o.wholeSet === false) $('wholeSet').checked = false; } catch {} }
+function addLog(m) { const el = $('log'); const d = document.createElement('div'); if (/出错|✘/.test(m)) d.className = 'err'; d.textContent = m; el.appendChild(d); while (el.childNodes.length > 1500) el.removeChild(el.firstChild); el.scrollTop = el.scrollHeight; }
+function setRunning(r) { $('start').disabled = r; $('stop').disabled = !r; FIELDS.concat(['browse', 'wholeSet', 'login']).forEach(f => $(f).disabled = r); }
+function setProgress(s) { if (!s) return; $('phase').textContent = s.phase; $('count').textContent = s.total ? `${s.done} / ${s.total}` : ''; $('fill').style.width = s.total ? (100 * s.done / s.total).toFixed(1) + '%' : '0'; }
+function showReport() { $('reportPanel').hidden = false; $('report').src = '/report?t=' + Date.now(); $('open').disabled = false; }
+
+$('browse').onclick = async () => { const r = await fetch('/api/pick-folder?init=' + encodeURIComponent($('outDir').value)).then(r => r.json()); if (r.path) { $('outDir').value = r.path; save(); } };
+$('start').onclick = async () => {
+  save();
+  const o = {}; FIELDS.forEach(f => o[f] = $(f).value.trim()); o.wholeSet = $('wholeSet').checked;
+  const r = await fetch('/api/start', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(o) }).then(r => r.json());
+  if (r.error) { alert(r.error); return; }
+  $('log').innerHTML = ''; $('reportPanel').hidden = true; setRunning(true);
+};
+$('stop').onclick = () => fetch('/api/stop', { method: 'POST' });
+$('browser').addEventListener('change', togglePath);
+$('login').onclick = async () => {
+  save(); $('login').disabled = true;
+  const r = await fetch('/api/open-login', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ browser: $('browser').value, browserPath: $('browserPath').value, site: $('site').value }) }).then(r => r.json());
+  $('login').disabled = false;
+  if (r.error) alert(r.error); else addLog('已在所选浏览器中打开 ' + $('site').value + '，如未登录请在该窗口中登录。');
+};
+$('open').onclick = () => fetch('/api/open-folder');
+FIELDS.forEach(f => $(f).addEventListener('change', save));
+
+(async () => {
+  const bs = await fetch('/api/browsers').then(r => r.json());
+  const sel = $('browser');
+  sel.options[0].textContent = '自动检测（' + (bs.list.find(b => b.id === bs.auto)?.name || '') + '）';
+  bs.list.forEach(b => sel.add(new Option(b.name, b.id)));
+  load(); togglePath();
+  const s = await fetch('/api/state').then(r => r.json());
+  if (!$('outDir').value) $('outDir').value = s.defaultDir;
+  s.logs.forEach(addLog); setProgress(s.state); setRunning(s.running);
+  if (s.hasReport && !s.running) showReport();
+  const es = new EventSource('/api/events');
+  es.addEventListener('log', e => addLog(JSON.parse(e.data)));
+  es.addEventListener('progress', e => setProgress(JSON.parse(e.data)));
+  es.addEventListener('done', () => { setRunning(false); showReport(); });
+  es.addEventListener('failed', e => { setRunning(false); $('phase').textContent = '出错：' + JSON.parse(e.data).error; });
+})();
+</script>
+</body>
+</html>
