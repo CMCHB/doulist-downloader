@@ -1,0 +1,11 @@
+node_modules/
+browser-profile/
+repair-backup-*/
+downloads/
+豆列下载/
+下载报告.html
+下载报告.csv
+*.part
+*.log
+.env
+.env.*
